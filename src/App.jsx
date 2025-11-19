@@ -8,6 +8,48 @@ function App() {
   const [buildTrigger, setBuildTrigger] = useState(0)
   const [show3D, setShow3D] = useState(true)
   const [isDarkMode, setIsDarkMode] = useState(false)
+  const [showScrollArrow, setShowScrollArrow] = useState(false)
+  const [formData, setFormData] = useState({
+    name: '',
+    email: '',
+    phone: '',
+    project: ''
+  })
+
+  const handleBuildClick = () => {
+    setBuildTrigger(prev => prev + 1)
+    setShowScrollArrow(true)
+  }
+
+  const scrollToContact = () => {
+    document.getElementById('contact-section')?.scrollIntoView({
+      behavior: 'smooth',
+      block: 'center'
+    })
+  }
+
+  const handleFormChange = (e) => {
+    const { name, value } = e.target
+    setFormData(prev => ({
+      ...prev,
+      [name]: value
+    }))
+  }
+
+  const handleSubmit = (e) => {
+    e.preventDefault()
+    // For now, just log to console
+    console.log('Form submitted:', formData)
+    // TODO: Add actual submission logic later
+    alert('Thank you for your interest! We\'ll be in touch soon.')
+    // Reset form
+    setFormData({
+      name: '',
+      email: '',
+      phone: '',
+      project: ''
+    })
+  }
 
   return (
     <div className={`app ${isDarkMode ? 'dark' : 'light'}`}>
@@ -58,38 +100,151 @@ function App() {
         )}
       </button>
 
-      {/* Full-width 3D canvas background */}
-      <div className="canvas-container">
-        {show3D ? (
-          <ErrorBoundary>
-            <Suspense fallback={
-              <div className="loading-fallback">
-                <div className="loading-content">
-                  <div className="loading-spinner"></div>
-                  <p>Loading experience...</p>
-                </div>
-              </div>
-            }>
-              <DitherBlocks buildTrigger={buildTrigger} isDarkMode={isDarkMode} />
-            </Suspense>
-          </ErrorBoundary>
-        ) : null}
-      </div>
-
-      {/* Content on top */}
+      {/* Hero Section with 3D canvas background */}
       <div className="content">
+        {/* 3D canvas background - only in hero section */}
+        <div className="canvas-container">
+          {show3D ? (
+            <ErrorBoundary>
+              <Suspense fallback={
+                <div className="loading-fallback">
+                  <div className="loading-content">
+                    <div className="loading-spinner"></div>
+                    <p>Loading experience...</p>
+                  </div>
+                </div>
+              }>
+                <DitherBlocks buildTrigger={buildTrigger} isDarkMode={isDarkMode} />
+              </Suspense>
+            </ErrorBoundary>
+          ) : null}
+        </div>
+
+        {/* Hero content on top */}
         <div className="left-section">
           <Logo className="logo" />
           <p className="tagline">Building digital experiences, one block at a time</p>
           <button
             className="cta-button"
-            onClick={() => setBuildTrigger(prev => prev + 1)}
+            onClick={handleBuildClick}
             aria-label="Build with us - Organize blocks into a cube structure"
           >
             Build with us
           </button>
         </div>
+
+        {/* Scroll down arrow - appears after build click */}
+        {showScrollArrow && (
+          <button
+            className="scroll-arrow"
+            onClick={scrollToContact}
+            aria-label="Scroll to contact section"
+          >
+            <svg width="32" height="32" viewBox="0 0 32 32" fill="none">
+              <path
+                d="M16 4 L16 24 M16 24 L10 18 M16 24 L22 18"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+          </button>
+        )}
       </div>
+
+      {/* Contact Section */}
+      <section id="contact-section" className="contact-section">
+        <div className="contact-container">
+          <h2>Let's Build Together</h2>
+          <p>Have a project in mind? We'd love to hear about it.</p>
+
+          <form className="contact-form" onSubmit={handleSubmit}>
+            <div className="form-group">
+              <label htmlFor="name">Name *</label>
+              <input
+                type="text"
+                id="name"
+                name="name"
+                value={formData.name}
+                onChange={handleFormChange}
+                required
+                placeholder="Your name"
+              />
+            </div>
+
+            <div className="form-group">
+              <label htmlFor="email">Email *</label>
+              <input
+                type="email"
+                id="email"
+                name="email"
+                value={formData.email}
+                onChange={handleFormChange}
+                required
+                placeholder="your@email.com"
+              />
+            </div>
+
+            <div className="form-group">
+              <label htmlFor="phone">Phone Number</label>
+              <input
+                type="tel"
+                id="phone"
+                name="phone"
+                value={formData.phone}
+                onChange={handleFormChange}
+                placeholder="+1 (555) 000-0000"
+              />
+            </div>
+
+            <div className="form-group">
+              <label htmlFor="project">Tell us about your project *</label>
+              <textarea
+                id="project"
+                name="project"
+                value={formData.project}
+                onChange={handleFormChange}
+                required
+                placeholder="Describe what you'd like to build..."
+              />
+            </div>
+
+            <button type="submit" className="submit-button">
+              Send Message
+            </button>
+          </form>
+        </div>
+      </section>
+
+      {/* Footer */}
+      <footer className="footer">
+        <div className="footer-content">
+          <div className="footer-copyright">
+            © 2025 Spranc Labs. All rights reserved.
+          </div>
+
+          <div className="footer-links">
+            <div className="footer-social">
+              <a href="https://linkedin.com" target="_blank" rel="noopener noreferrer">
+                LinkedIn
+              </a>
+              <a href="https://twitter.com" target="_blank" rel="noopener noreferrer">
+                Twitter
+              </a>
+              <a href="https://github.com" target="_blank" rel="noopener noreferrer">
+                GitHub
+              </a>
+            </div>
+
+            <div className="footer-nav">
+              <a href="#privacy">Privacy Policy</a>
+              <a href="#terms">Terms of Service</a>
+              <a href="#about">About</a>
+            </div>
+          </div>
+        </div>
+      </footer>
     </div>
   )
 }
