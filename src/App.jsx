@@ -1,6 +1,7 @@
 import { useState, Suspense } from 'react'
 import DitherBlocks from './components/DitherBlocks'
 import Logo from './components/Logo'
+import ErrorBoundary from './components/ErrorBoundary'
 import './App.css'
 
 function App() {
@@ -20,7 +21,7 @@ function App() {
           // Moon icon with dither pattern - crescent shape
           <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
             <defs>
-              <pattern id="dither-moon" x="0" y="0" width="2" height="2" patternUnits="userSpaceOnUse">
+              <pattern id="spranc-theme-toggle-moon-pattern" x="0" y="0" width="2" height="2" patternUnits="userSpaceOnUse">
                 <circle cx="1" cy="1" r="0.5" fill="currentColor"/>
               </pattern>
             </defs>
@@ -39,11 +40,11 @@ function App() {
           // Sun icon with dither pattern
           <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
             <defs>
-              <pattern id="dither-sun" x="0" y="0" width="2.5" height="2.5" patternUnits="userSpaceOnUse">
+              <pattern id="spranc-theme-toggle-sun-pattern" x="0" y="0" width="2.5" height="2.5" patternUnits="userSpaceOnUse">
                 <circle cx="1.25" cy="1.25" r="0.7" fill="currentColor"/>
               </pattern>
             </defs>
-            <circle cx="12" cy="12" r="4.5" fill="url(#dither-sun)" opacity="0.3"/>
+            <circle cx="12" cy="12" r="4.5" fill="url(#spranc-theme-toggle-sun-pattern)" opacity="0.3"/>
             <circle cx="12" cy="12" r="3.5" fill="currentColor"/>
             <line x1="12" y1="3" x2="12" y2="5.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/>
             <line x1="12" y1="18.5" x2="12" y2="21" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/>
@@ -60,9 +61,18 @@ function App() {
       {/* Full-width 3D canvas background */}
       <div className="canvas-container">
         {show3D ? (
-          <Suspense fallback={null}>
-            <DitherBlocks buildTrigger={buildTrigger} isDarkMode={isDarkMode} />
-          </Suspense>
+          <ErrorBoundary>
+            <Suspense fallback={
+              <div className="loading-fallback">
+                <div className="loading-content">
+                  <div className="loading-spinner"></div>
+                  <p>Loading experience...</p>
+                </div>
+              </div>
+            }>
+              <DitherBlocks buildTrigger={buildTrigger} isDarkMode={isDarkMode} />
+            </Suspense>
+          </ErrorBoundary>
         ) : null}
       </div>
 
@@ -74,6 +84,7 @@ function App() {
           <button
             className="cta-button"
             onClick={() => setBuildTrigger(prev => prev + 1)}
+            aria-label="Build with us - Organize blocks into a cube structure"
           >
             Build with us
           </button>

@@ -1,5 +1,39 @@
-/* Import Manjari font */
-@import url('https://fonts.googleapis.com/css2?family=Manjari:wght@100;400;700&display=swap');
+/* CSS Custom Properties */
+:root {
+  /* Spacing */
+  --spacing-xs: 1rem;
+  --spacing-sm: 1.5rem;
+  --spacing-md: 2rem;
+  --spacing-lg: 2.5rem;
+  --spacing-xl: 3rem;
+  --spacing-2xl: 4rem;
+
+  /* Timing */
+  --transition-fast: 0.2s ease;
+  --transition-normal: 0.3s ease;
+  --transition-smooth: 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+  --transition-spin: 1s linear infinite;
+
+  /* Sizes */
+  --toggle-size-desktop: 50px;
+  --toggle-size-tablet: 45px;
+  --toggle-size-mobile: 40px;
+  --logo-max-width-desktop: 450px;
+  --logo-max-width-tablet: 350px;
+  --logo-max-width-mobile: 280px;
+  --logo-max-width-mobile-sm: 240px;
+
+  /* Font sizes */
+  --font-size-tagline-desktop: 1.5rem;
+  --font-size-tagline-tablet: 1.3rem;
+  --font-size-tagline-mobile: 1.1rem;
+  --font-size-tagline-mobile-sm: 1rem;
+
+  /* Other */
+  --border-radius-circle: 50%;
+  --outline-width: 3px;
+  --outline-offset: 4px;
+}
 
 /* Light mode (default) */
 .app.light {
@@ -8,7 +42,7 @@
   background: #fff;
   color: #000;
   position: relative;
-  transition: background-color 0.3s ease, color 0.3s ease;
+  transition: background-color var(--transition-normal), color var(--transition-normal);
   font-family: 'Manjari', sans-serif;
   --bg-color: #fff;
 }
@@ -20,7 +54,7 @@
   background: #000;
   color: #fff;
   position: relative;
-  transition: background-color 0.3s ease, color 0.3s ease;
+  transition: background-color var(--transition-normal), color var(--transition-normal);
   font-family: 'Manjari', sans-serif;
   --bg-color: #000;
 }
@@ -28,24 +62,24 @@
 /* Theme toggle button */
 .theme-toggle {
   position: fixed;
-  top: 2rem;
-  right: 2rem;
+  top: var(--spacing-md);
+  right: var(--spacing-md);
   z-index: 100;
   background: transparent;
   border: 2px solid currentColor;
-  width: 50px;
-  height: 50px;
-  border-radius: 50%;
+  width: var(--toggle-size-desktop);
+  height: var(--toggle-size-desktop);
+  border-radius: var(--border-radius-circle);
   cursor: pointer;
   padding: 0;
   display: flex;
   align-items: center;
   justify-content: center;
-  transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+  transition: all var(--transition-smooth);
 }
 
 .theme-toggle svg {
-  transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+  transition: all var(--transition-smooth);
 }
 
 .light .theme-toggle {
@@ -74,6 +108,11 @@
   transform: scale(0.95) rotate(0deg);
 }
 
+.theme-toggle:focus-visible {
+  outline: var(--outline-width) solid currentColor;
+  outline-offset: var(--outline-offset);
+}
+
 .content {
   width: 100%;
   height: 100%;
@@ -87,17 +126,17 @@
   flex-direction: column;
   justify-content: center;
   align-items: flex-start;
-  padding: 0 4rem;
+  padding: 0 var(--spacing-2xl);
   z-index: 10;
   position: relative;
 }
 
 .logo {
   width: 100%;
-  max-width: 450px;
+  max-width: var(--logo-max-width-desktop);
   height: auto;
-  margin-bottom: 2.5rem;
-  transition: all 0.3s ease;
+  margin-bottom: var(--spacing-lg);
+  transition: all var(--transition-normal);
 }
 
 .light .logo {
@@ -113,10 +152,10 @@
 }
 
 .tagline {
-  font-size: 1.5rem;
+  font-size: var(--font-size-tagline-desktop);
   font-weight: 400;
-  margin-bottom: 3rem;
-  max-width: 450px;
+  margin-bottom: var(--spacing-xl);
+  max-width: var(--logo-max-width-desktop);
   line-height: 1.6;
 }
 
@@ -130,12 +169,12 @@
 
 .cta-button {
   border: none;
-  padding: 1.3rem 2.5rem 1.1rem 2.5rem;
+  padding: 1.3rem var(--spacing-lg) 1.1rem var(--spacing-lg);
   font-size: 1rem;
   font-weight: 700;
   font-family: 'Manjari', sans-serif;
   cursor: pointer;
-  transition: all 0.3s ease;
+  transition: all var(--transition-normal);
   text-transform: uppercase;
   letter-spacing: 0.1em;
   width: fit-content;
@@ -182,6 +221,11 @@
   transform: translateY(0);
 }
 
+.cta-button:focus-visible {
+  outline: var(--outline-width) solid currentColor;
+  outline-offset: var(--outline-offset);
+}
+
 .right-section {
   width: 60%;
   height: 100%;
@@ -210,19 +254,105 @@
   z-index: 0;
 }
 
+/* Loading fallback */
+.loading-fallback {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1;
+}
+
+.loading-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1rem;
+}
+
+.loading-content p {
+  font-size: 1rem;
+  opacity: 0.7;
+}
+
+.loading-spinner {
+  width: var(--toggle-size-mobile);
+  height: var(--toggle-size-mobile);
+  border: var(--outline-width) solid currentColor;
+  border-top-color: transparent;
+  border-radius: var(--border-radius-circle);
+  animation: spin var(--transition-spin);
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Error fallback */
+.error-fallback {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1;
+  padding: 2rem;
+}
+
+.error-content {
+  text-align: center;
+  max-width: 500px;
+}
+
+.error-content h2 {
+  font-size: 2rem;
+  margin-bottom: 1rem;
+}
+
+.error-content p {
+  font-size: 1.1rem;
+  opacity: 0.7;
+  margin-bottom: var(--spacing-md);
+}
+
+.error-reload-button {
+  padding: var(--spacing-xs) var(--spacing-md);
+  font-size: 1rem;
+  font-family: 'Manjari', sans-serif;
+  font-weight: 700;
+  background: currentColor;
+  color: var(--bg-color);
+  border: none;
+  cursor: pointer;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  transition: transform var(--transition-fast);
+}
+
+.error-reload-button:hover {
+  transform: translateY(-2px);
+}
+
+.error-reload-button:active {
+  transform: translateY(0);
+}
+
 /* Tablet Styles */
 @media (max-width: 1024px) {
   .left-section {
-    padding: 3rem 2rem;
+    padding: var(--spacing-xl) var(--spacing-md);
     width: 100%;
   }
 
   .logo {
-    max-width: 350px;
+    max-width: var(--logo-max-width-tablet);
   }
 
   .tagline {
-    font-size: 1.3rem;
+    font-size: var(--font-size-tagline-tablet);
     max-width: 400px;
   }
 
@@ -235,33 +365,33 @@
 /* Mobile Large Styles */
 @media (max-width: 767px) {
   .left-section {
-    padding: 1.5rem 1.5rem;
+    padding: var(--spacing-sm) var(--spacing-sm);
     width: 100%;
     justify-content: flex-start;
   }
 
   .logo {
-    max-width: 280px;
-    margin-bottom: 2rem;
+    max-width: var(--logo-max-width-mobile);
+    margin-bottom: var(--spacing-md);
   }
 
   .tagline {
-    font-size: 1.1rem;
+    font-size: var(--font-size-tagline-mobile);
     max-width: 100%;
-    margin-bottom: 2.5rem;
+    margin-bottom: var(--spacing-lg);
   }
 
   .cta-button {
     font-size: 0.9rem;
-    padding: 1.1rem 2rem 0.95rem 2rem;
+    padding: 1.1rem var(--spacing-md) 0.95rem var(--spacing-md);
     letter-spacing: 0.08em;
   }
 
   .theme-toggle {
-    top: 1.5rem;
-    right: 1.5rem;
-    width: 45px;
-    height: 45px;
+    top: var(--spacing-sm);
+    right: var(--spacing-sm);
+    width: var(--toggle-size-tablet);
+    height: var(--toggle-size-tablet);
   }
 
   .theme-toggle svg {
@@ -277,27 +407,27 @@
   }
 
   .logo {
-    max-width: 240px;
-    margin-bottom: 1.5rem;
+    max-width: var(--logo-max-width-mobile-sm);
+    margin-bottom: var(--spacing-sm);
   }
 
   .tagline {
-    font-size: 1rem;
-    margin-bottom: 2rem;
+    font-size: var(--font-size-tagline-mobile-sm);
+    margin-bottom: var(--spacing-md);
     line-height: 1.5;
   }
 
   .cta-button {
     font-size: 0.85rem;
-    padding: 1rem 1.8rem 0.9rem 1.8rem;
+    padding: var(--spacing-xs) 1.8rem 0.9rem 1.8rem;
     letter-spacing: 0.06em;
   }
 
   .theme-toggle {
     top: 1.25rem;
     right: 1.25rem;
-    width: 40px;
-    height: 40px;
+    width: var(--toggle-size-mobile);
+    height: var(--toggle-size-mobile);
   }
 
   .theme-toggle svg {

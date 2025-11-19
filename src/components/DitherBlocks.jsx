@@ -1,6 +1,67 @@
 import { Canvas, useFrame } from '@react-three/fiber'
-import { useRef, useMemo, useState, useEffect } from 'react'
+import { useRef, useMemo, useState, useEffect, useCallback } from 'react'
 import * as THREE from 'three'
+
+// Physics constants
+const PHYSICS = {
+  BLOCK_SIZE: 0.6,
+  GRAVITY: -5,
+  GROUND_Y: -3,
+  SPAWN_Y: 8,
+
+  // Mass properties
+  MASS_MIN: 0.8,
+  MASS_MAX: 1.2,
+
+  // Angular velocity ranges
+  ANGULAR_VELOCITY_XY: 6,
+  ANGULAR_VELOCITY_Z: 4,
+
+  // Drift properties
+  DRIFT_RANGE: 0.2,
+
+  // Damping
+  DAMPING_MIN: 0.85,
+  DAMPING_MAX: 0.95,
+  DAMPING_ANGULAR: 0.85,
+
+  // Bounce properties
+  BOUNCINESS_MIN: 0.05,
+  BOUNCINESS_MAX: 0.15,
+  MAX_BOUNCE_VELOCITY: 0.8,
+  MIN_BOUNCE_THRESHOLD: 0.1,
+
+  // Rotation damping
+  ROTATION_DAMPING_MIN: 0.88,
+  ROTATION_DAMPING_MAX: 0.98,
+
+  // Build mode
+  BUILD_SPEED: 0.05,
+  BUILD_SETTLE_THRESHOLD: 0.01,
+  BUILD_ROTATION_DAMPING: 0.95,
+  BUILD_COLLISION_TOLERANCE: 0.9,
+
+  // Collision
+  COLLISION_HORIZONTAL_TOLERANCE: 0.5,
+  COLLISION_IMPACT_THRESHOLD: 2,
+  COLLISION_RANGE: 2,
+  COLLISION_Y_RANGE: 1.5,
+
+  // Settling
+  SETTLE_ROTATION_TIME: 0.5,
+  SETTLE_WOBBLE_TIME: 0.6,
+  SETTLE_SNAP_START_TIME: 0.2,
+  SETTLE_SNAP_STRENGTH: 8,
+
+  // Idle/spawning
+  IDLE_TIMEOUT: 10000, // 10 seconds
+  MAX_STACK_LEVELS: 20,
+}
+
+// Helper function to convert position to unique grid key (extracted for performance)
+const positionToKey = (pos, blockSize = PHYSICS.BLOCK_SIZE) => {
+  return `${Math.round(pos[0] / blockSize)},${Math.round(pos[1] / blockSize)},${Math.round(pos[2] / blockSize)}`
+}
 
 // Custom shader material with halftone dither
 const DitherMaterial = ({ isDarkMode }) => {
@@ -165,20 +226,20 @@ function Block({ position, targetPosition, buildMode, shouldBuild, id, blockPosi
 
   // Random physics properties (initialized once)
   const physics = useRef({
-    mass: 0.8 + Math.random() * 0.4, // Random mass between 0.8 and 1.2
+    mass: PHYSICS.MASS_MIN + Math.random() * (PHYSICS.MASS_MAX - PHYSICS.MASS_MIN),
     angularVelocity: {
-      x: (Math.random() - 0.5) * 6,
-      y: (Math.random() - 0.5) * 6,
-      z: (Math.random() - 0.5) * 4,
+      x: (Math.random() - 0.5) * PHYSICS.ANGULAR_VELOCITY_XY * 2,
+      y: (Math.random() - 0.5) * PHYSICS.ANGULAR_VELOCITY_XY * 2,
+      z: (Math.random() - 0.5) * PHYSICS.ANGULAR_VELOCITY_Z * 2,
     },
     drift: {
-      x: (Math.random() - 0.5) * 0.2,
-      z: (Math.random() - 0.5) * 0.2,
+      x: (Math.random() - 0.5) * PHYSICS.DRIFT_RANGE,
+      z: (Math.random() - 0.5) * PHYSICS.DRIFT_RANGE,
     },
-    damping: 0.85 + Math.random() * 0.1,
-    bounciness: 0.05 + Math.random() * 0.1,
-    rotationDamping: 0.88 + Math.random() * 0.1,
-    maxBounceVelocity: 0.8,
+    damping: PHYSICS.DAMPING_MIN + Math.random() * (PHYSICS.DAMPING_MAX - PHYSICS.DAMPING_MIN),
+    bounciness: PHYSICS.BOUNCINESS_MIN + Math.random() * (PHYSICS.BOUNCINESS_MAX - PHYSICS.BOUNCINESS_MIN),
+    rotationDamping: PHYSICS.ROTATION_DAMPING_MIN + Math.random() * (PHYSICS.ROTATION_DAMPING_MAX - PHYSICS.ROTATION_DAMPING_MIN),
+    maxBounceVelocity: PHYSICS.MAX_BOUNCE_VELOCITY,
     initialRotation: {
       x: Math.random() * Math.PI * 2,
       y: Math.random() * Math.PI * 2,
@@ -204,6 +265,26 @@ function Block({ position, targetPosition, buildMode, shouldBuild, id, blockPosi
     }
   }, [shouldBuild, buildMode])
 
+  // Cleanup Three.js resources on unmount
+  useEffect(() => {
+    return () => {
+      if (meshRef.current) {
+        // Dispose geometry
+        if (meshRef.current.geometry) {
+          meshRef.current.geometry.dispose()
+        }
+        // Dispose material
+        if (meshRef.current.material) {
+          if (Array.isArray(meshRef.current.material)) {
+            meshRef.current.material.forEach(material => material.dispose())
+          } else {
+            meshRef.current.material.dispose()
+          }
+        }
+      }
+    }
+  }, [])
+
   useFrame((state, delta) => {
     if (!meshRef.current) return
 
@@ -213,10 +294,9 @@ function Block({ position, targetPosition, buildMode, shouldBuild, id, blockPosi
       const dy = targetPosition[1] - meshRef.current.position.y
       const dz = targetPosition[2] - meshRef.current.position.z
 
-      const blockSize = 0.6
-      const newX = meshRef.current.position.x + dx * 0.05
-      const newY = meshRef.current.position.y + dy * 0.05
-      const newZ = meshRef.current.position.z + dz * 0.05
+      const newX = meshRef.current.position.x + dx * PHYSICS.BUILD_SPEED
+      const newY = meshRef.current.position.y + dy * PHYSICS.BUILD_SPEED
+      const newZ = meshRef.current.position.z + dz * PHYSICS.BUILD_SPEED
 
       // Check for collisions with other blocks during build
       let canMove = true
@@ -227,7 +307,8 @@ function Block({ position, targetPosition, buildMode, shouldBuild, id, blockPosi
           const distZ = Math.abs(newZ - otherPos.z)
 
           // If too close to another settled block, don't move there
-          if (distX < blockSize * 0.9 && distY < blockSize * 0.9 && distZ < blockSize * 0.9) {
+          const tolerance = PHYSICS.BLOCK_SIZE * PHYSICS.BUILD_COLLISION_TOLERANCE
+          if (distX < tolerance && distY < tolerance && distZ < tolerance) {
             canMove = false
           }
         }
@@ -240,9 +321,9 @@ function Block({ position, targetPosition, buildMode, shouldBuild, id, blockPosi
       }
 
       // Settle rotation
-      meshRef.current.rotation.x *= 0.95
-      meshRef.current.rotation.y *= 0.95
-      meshRef.current.rotation.z *= 0.95
+      meshRef.current.rotation.x *= PHYSICS.BUILD_ROTATION_DAMPING
+      meshRef.current.rotation.y *= PHYSICS.BUILD_ROTATION_DAMPING
+      meshRef.current.rotation.z *= PHYSICS.BUILD_ROTATION_DAMPING
 
       // Update position in collision system while moving
       blockPositions.current[id] = {
@@ -255,13 +336,14 @@ function Block({ position, targetPosition, buildMode, shouldBuild, id, blockPosi
         settled: false,
       }
 
-      if (Math.abs(dx) < 0.01 && Math.abs(dy) < 0.01 && Math.abs(dz) < 0.01) {
+      const threshold = PHYSICS.BUILD_SETTLE_THRESHOLD
+      if (Math.abs(dx) < threshold && Math.abs(dy) < threshold && Math.abs(dz) < threshold) {
         settled.current = true
 
         // Snap to exact grid position when settling
-        const snappedX = Math.round(meshRef.current.position.x / blockSize) * blockSize
-        const snappedY = Math.round(meshRef.current.position.y / blockSize) * blockSize
-        const snappedZ = Math.round(meshRef.current.position.z / blockSize) * blockSize
+        const snappedX = Math.round(meshRef.current.position.x / PHYSICS.BLOCK_SIZE) * PHYSICS.BLOCK_SIZE
+        const snappedY = Math.round(meshRef.current.position.y / PHYSICS.BLOCK_SIZE) * PHYSICS.BLOCK_SIZE
+        const snappedZ = Math.round(meshRef.current.position.z / PHYSICS.BLOCK_SIZE) * PHYSICS.BLOCK_SIZE
 
         meshRef.current.position.x = snappedX
         meshRef.current.position.y = snappedY
@@ -291,18 +373,16 @@ function Block({ position, targetPosition, buildMode, shouldBuild, id, blockPosi
       }
     } else if (!shouldBuild && !hasLanded.current) {
       // Physics-based falling
-      const gravity = -5
-      velocity.current += gravity * delta
+      velocity.current += PHYSICS.GRAVITY * delta
 
       const newY = meshRef.current.position.y + velocity.current * delta
-      const blockSize = 0.6
 
       // Apply horizontal drift while falling
       meshRef.current.position.x += physics.drift.x * delta
       meshRef.current.position.z += physics.drift.z * delta
 
       // Ground collision
-      let collisionY = -3
+      let collisionY = PHYSICS.GROUND_Y
       let foundSupport = false
 
       // Check collision with other blocks (both landed and settled organized blocks)
@@ -313,8 +393,8 @@ function Block({ position, targetPosition, buildMode, shouldBuild, id, blockPosi
           const horizontalDist = Math.sqrt(dx * dx + dz * dz)
 
           // Stricter collision: blocks must be almost exactly aligned
-          if (horizontalDist < blockSize * 0.5) {
-            const potentialY = otherPos.y + blockSize
+          if (horizontalDist < PHYSICS.BLOCK_SIZE * PHYSICS.COLLISION_HORIZONTAL_TOLERANCE) {
+            const potentialY = otherPos.y + PHYSICS.BLOCK_SIZE
             if (potentialY > collisionY) {
               collisionY = potentialY
               foundSupport = true
@@ -329,26 +409,28 @@ function Block({ position, targetPosition, buildMode, shouldBuild, id, blockPosi
         const impactMomentum = Math.abs(velocity.current) * physics.mass
 
         // Snap to exact grid position
-        const snappedX = Math.round(meshRef.current.position.x / blockSize) * blockSize
-        const snappedZ = Math.round(meshRef.current.position.z / blockSize) * blockSize
-        const snappedY = Math.round(collisionY / blockSize) * blockSize
+        const snappedX = Math.round(meshRef.current.position.x / PHYSICS.BLOCK_SIZE) * PHYSICS.BLOCK_SIZE
+        const snappedZ = Math.round(meshRef.current.position.z / PHYSICS.BLOCK_SIZE) * PHYSICS.BLOCK_SIZE
+        const snappedY = Math.round(collisionY / PHYSICS.BLOCK_SIZE) * PHYSICS.BLOCK_SIZE
 
         meshRef.current.position.x = snappedX
         meshRef.current.position.y = snappedY
         meshRef.current.position.z = snappedZ
 
         // Apply displacement force to nearby blocks based on momentum
-        if (foundSupport && impactMomentum > 2) {
+        if (foundSupport && impactMomentum > PHYSICS.COLLISION_IMPACT_THRESHOLD) {
           Object.entries(blockPositions.current).forEach(([otherId, otherPos]) => {
             if (otherId !== id.toString() && (otherPos.hasLanded || otherPos.settled)) {
               const dx = otherPos.x - snappedX
               const dz = otherPos.z - snappedZ
               const horizontalDist = Math.sqrt(dx * dx + dz * dz)
 
-              // Only affect blocks within 2 block distances and below impact point
-              if (horizontalDist < blockSize * 2 && Math.abs(otherPos.y - snappedY) < blockSize * 1.5) {
+              // Only affect blocks within collision range
+              const collisionDist = PHYSICS.BLOCK_SIZE * PHYSICS.COLLISION_RANGE
+              const collisionYDist = PHYSICS.BLOCK_SIZE * PHYSICS.COLLISION_Y_RANGE
+              if (horizontalDist < collisionDist && Math.abs(otherPos.y - snappedY) < collisionYDist) {
                 const displacementForce = (impactMomentum / (otherPos.mass || 1)) * 0.02
-                const falloff = Math.max(0, 1 - horizontalDist / (blockSize * 2))
+                const falloff = Math.max(0, 1 - horizontalDist / collisionDist)
 
                 // Apply small displacement (this will be picked up in next frame)
                 if (otherPos.hasLanded && !otherPos.settled) {
@@ -369,7 +451,7 @@ function Block({ position, targetPosition, buildMode, shouldBuild, id, blockPosi
         velocity.current = Math.min(momentumBounce, physics.maxBounceVelocity)
 
         // If bounce is too small, consider landed
-        if (Math.abs(velocity.current) < 0.1) {
+        if (Math.abs(velocity.current) < PHYSICS.MIN_BOUNCE_THRESHOLD) {
           velocity.current = 0
           hasLanded.current = true
           physics.settleTime = 0
@@ -430,21 +512,21 @@ function Block({ position, targetPosition, buildMode, shouldBuild, id, blockPosi
       })
 
       // Dampen angular velocity quickly
-      physics.angularVelocity.x *= 0.85
-      physics.angularVelocity.y *= 0.85
-      physics.angularVelocity.z *= 0.85
+      physics.angularVelocity.x *= PHYSICS.DAMPING_ANGULAR
+      physics.angularVelocity.y *= PHYSICS.DAMPING_ANGULAR
+      physics.angularVelocity.z *= PHYSICS.DAMPING_ANGULAR
 
       // Apply remaining rotation (only while settling)
-      if (physics.settleTime < 0.5) {
+      if (physics.settleTime < PHYSICS.SETTLE_ROTATION_TIME) {
         meshRef.current.rotation.x += physics.angularVelocity.x * delta
         meshRef.current.rotation.y += physics.angularVelocity.y * delta
         meshRef.current.rotation.z += physics.angularVelocity.z * delta
       }
 
       // Strong snap to grid angles - start early and apply to all axes
-      if (physics.settleTime > 0.2) {
+      if (physics.settleTime > PHYSICS.SETTLE_SNAP_START_TIME) {
         const snapAngle = Math.PI / 2 // 90 degrees
-        const snapStrength = Math.min((physics.settleTime - 0.2) * 10, 8) // Strong, fast snap
+        const snapStrength = Math.min((physics.settleTime - PHYSICS.SETTLE_SNAP_START_TIME) * 10, PHYSICS.SETTLE_SNAP_STRENGTH)
 
         // Snap all three axes to ensure flat resting
         const targetX = Math.round(meshRef.current.rotation.x / snapAngle) * snapAngle
@@ -458,9 +540,9 @@ function Block({ position, targetPosition, buildMode, shouldBuild, id, blockPosi
       }
 
       // Wobble after landing + shake from nearby impacts
-      if (physics.settleTime < 0.6) {
+      if (physics.settleTime < PHYSICS.SETTLE_WOBBLE_TIME) {
         const baseWobble = Math.sin(state.clock.elapsedTime * 10 + physics.wobblePhase) *
-                          0.015 * (1 - physics.settleTime / 0.6)
+                          0.015 * (1 - physics.settleTime / PHYSICS.SETTLE_WOBBLE_TIME)
         meshRef.current.position.y += baseWobble + nearbyImpactShake
       } else if (nearbyImpactShake > 0) {
         // Even after settling, react to very nearby impacts
@@ -471,7 +553,7 @@ function Block({ position, targetPosition, buildMode, shouldBuild, id, blockPosi
 
   return (
     <mesh ref={meshRef} position={position}>
-      <boxGeometry args={[0.6, 0.6, 0.6]} />
+      <boxGeometry args={[PHYSICS.BLOCK_SIZE, PHYSICS.BLOCK_SIZE, PHYSICS.BLOCK_SIZE]} />
       <DitherMaterial key={isDarkMode ? 'dark' : 'light'} isDarkMode={isDarkMode} />
     </mesh>
   )
@@ -508,14 +590,14 @@ function DitherBlocks({ buildTrigger, isDarkMode }) {
     return () => window.removeEventListener('resize', handleResize)
   }, [])
 
-  // Idle detection - pause spawning after 10 seconds of inactivity
+  // Idle detection - pause spawning after inactivity
   useEffect(() => {
     const resetIdleTimer = () => {
       setIsIdle(false)
       clearTimeout(idleTimerRef.current)
       idleTimerRef.current = setTimeout(() => {
         setIsIdle(true)
-      }, 10000) // 10 seconds idle timeout
+      }, PHYSICS.IDLE_TIMEOUT)
     }
 
     // Initial timer
@@ -587,7 +669,6 @@ function DitherBlocks({ buildTrigger, isDarkMode }) {
   const buildingStructure = useMemo(() => {
     return (blockCount) => {
       const structure = []
-      const blockSize = 0.6
 
       // Calculate cube dimensions based on block count
       const cubeSize = Math.ceil(Math.cbrt(blockCount)) // Cube root for roughly cubic shape
@@ -597,9 +678,9 @@ function DitherBlocks({ buildTrigger, isDarkMode }) {
         for (let z = 0; z < cubeSize && index < blockCount; z++) {
           for (let x = 0; x < cubeSize && index < blockCount; x++) {
             structure.push([
-              x * blockSize + sceneParams.buildingOffsetX - (cubeSize * blockSize) / 2,
-              y * blockSize - 2,
-              z * blockSize - (cubeSize * blockSize) / 2,
+              x * PHYSICS.BLOCK_SIZE + sceneParams.buildingOffsetX - (cubeSize * PHYSICS.BLOCK_SIZE) / 2,
+              y * PHYSICS.BLOCK_SIZE - 2,
+              z * PHYSICS.BLOCK_SIZE - (cubeSize * PHYSICS.BLOCK_SIZE) / 2,
             ])
             index++
           }
@@ -610,6 +691,49 @@ function DitherBlocks({ buildTrigger, isDarkMode }) {
     }
   }, [sceneParams.buildingOffsetX])
 
+  // Memoized function to find next available position
+  const getAvailablePosition = useCallback((baseIndex, positions, assignedPositions) => {
+    let currentPos = positions[baseIndex]
+    if (!currentPos) {
+      // Fallback if we run out of positions - stack upward
+      const lastPos = positions[positions.length - 1]
+      const key = positionToKey(lastPos)
+      let yOffset = 0
+      while (assignedPositions.has(`${key.split(',')[0]},${parseInt(key.split(',')[1]) + yOffset},${key.split(',')[2]}`)) {
+        yOffset++
+      }
+      currentPos = [lastPos[0], lastPos[1] + yOffset * PHYSICS.BLOCK_SIZE, lastPos[2]]
+    }
+
+    let posKey = positionToKey(currentPos)
+
+    // If position is free, use it
+    if (!assignedPositions.has(posKey)) {
+      assignedPositions.add(posKey)
+      return currentPos
+    }
+
+    // Position occupied - try stacking above
+    let yLevel = 1
+    while (yLevel < PHYSICS.MAX_STACK_LEVELS) {
+      const abovePos = [currentPos[0], currentPos[1] + yLevel * PHYSICS.BLOCK_SIZE, currentPos[2]]
+      const aboveKey = positionToKey(abovePos)
+      if (!assignedPositions.has(aboveKey)) {
+        assignedPositions.add(aboveKey)
+        return abovePos
+      }
+      yLevel++
+    }
+
+    // If still no space, try next position in array
+    if (baseIndex + 1 < positions.length) {
+      return getAvailablePosition(baseIndex + 1, positions, assignedPositions)
+    }
+
+    // Absolute fallback
+    return currentPos
+  }, [])
+
   // Trigger build mode - assign building positions to all blocks
   useEffect(() => {
     if (buildTrigger > 0) {
@@ -617,62 +741,15 @@ function DitherBlocks({ buildTrigger, isDarkMode }) {
       setBlocks((prev) => {
         const positions = buildingStructure(prev.length)
         const assignedPositions = new Set()
-        const blockSize = 0.6
-
-        // Helper function to convert position to unique key
-        const posToKey = (pos) => `${Math.round(pos[0] / blockSize)},${Math.round(pos[1] / blockSize)},${Math.round(pos[2] / blockSize)}`
-
-        // Helper function to find next available position
-        const getAvailablePosition = (baseIndex) => {
-          let currentPos = positions[baseIndex]
-          if (!currentPos) {
-            // Fallback if we run out of positions - stack upward
-            const lastPos = positions[positions.length - 1]
-            const key = posToKey(lastPos)
-            let yOffset = 0
-            while (assignedPositions.has(`${key.split(',')[0]},${parseInt(key.split(',')[1]) + yOffset},${key.split(',')[2]}`)) {
-              yOffset++
-            }
-            currentPos = [lastPos[0], lastPos[1] + yOffset * blockSize, lastPos[2]]
-          }
-
-          let posKey = posToKey(currentPos)
-
-          // If position is free, use it
-          if (!assignedPositions.has(posKey)) {
-            assignedPositions.add(posKey)
-            return currentPos
-          }
-
-          // Position occupied - try stacking above
-          let yLevel = 1
-          while (yLevel < 20) { // Max 20 levels
-            const abovePos = [currentPos[0], currentPos[1] + yLevel * blockSize, currentPos[2]]
-            const aboveKey = posToKey(abovePos)
-            if (!assignedPositions.has(aboveKey)) {
-              assignedPositions.add(aboveKey)
-              return abovePos
-            }
-            yLevel++
-          }
-
-          // If still no space, try next position in array
-          if (baseIndex + 1 < positions.length) {
-            return getAvailablePosition(baseIndex + 1)
-          }
-
-          // Absolute fallback
-          return currentPos
-        }
 
         return prev.map((block, index) => ({
           ...block,
           shouldBuild: true,
-          targetPosition: getAvailablePosition(index),
+          targetPosition: getAvailablePosition(index, positions, assignedPositions),
         }))
       })
     }
-  }, [buildTrigger, buildingStructure, sceneParams.buildingOffsetX])
+  }, [buildTrigger, buildingStructure, getAvailablePosition])
 
   // Spawn blocks continuously (only when page is active and not idle)
   useEffect(() => {
@@ -684,7 +761,7 @@ function DitherBlocks({ buildTrigger, isDarkMode }) {
 
       const id = nextId.current++
       const x = Math.random() * (sceneParams.spawnXMax - sceneParams.spawnXMin) + sceneParams.spawnXMin
-      const y = 8
+      const y = PHYSICS.SPAWN_Y
       const z = Math.random() * (sceneParams.spawnZMax - sceneParams.spawnZMin) + sceneParams.spawnZMin
 
       setBlocks((prev) => [
@@ -692,7 +769,7 @@ function DitherBlocks({ buildTrigger, isDarkMode }) {
         {
           id,
           position: [x, y, z],
-          targetPosition: [x, -3, z], // Default target is ground position
+          targetPosition: [x, PHYSICS.GROUND_Y, z], // Default target is ground position
           shouldBuild: false, // New blocks fall naturally
         },
       ])
